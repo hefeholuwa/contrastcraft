@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { hexToRgb } from "./color";
 import { CVD_MODES, simulateCvd } from "./cvd";
+
+function euclideanRgbDistance(hexA: string, hexB: string): number {
+  const a = hexToRgb(hexA);
+  const b = hexToRgb(hexB);
+  return Math.hypot(a.r - b.r, a.g - b.g, a.b - b.b);
+}
 
 describe("Color vision deficiency simulation", () => {
   it("exposes supported CVD modes with human-readable labels", () => {
@@ -18,10 +25,11 @@ describe("Color vision deficiency simulation", () => {
     expect(() => simulateCvd("#GGGGGG", "none")).toThrow(Error);
   });
 
-  it("keeps pure black and white invariant across all CVD modes", () => {
+  it("keeps pure black, mid-gray, and pure white invariant across all CVD modes", () => {
     const modes = ["deuteranopia", "protanopia", "tritanopia", "grayscale"] as const;
     for (const mode of modes) {
       expect(simulateCvd("#000000", mode)).toBe("#000000");
+      expect(simulateCvd("#808080", mode)).toBe("#808080");
       expect(simulateCvd("#FFFFFF", mode)).toBe("#FFFFFF");
     }
   });
@@ -32,19 +40,31 @@ describe("Color vision deficiency simulation", () => {
     expect(gray.slice(3, 5)).toBe(gray.slice(5, 7));
   });
 
-  it("brings red and green closer under deuteranopia", () => {
-    const simRed = simulateCvd("#DC2626", "deuteranopia");
-    const simGreen = simulateCvd("#16A34A", "deuteranopia");
-    expect(simRed).not.toBe("#DC2626");
-    expect(simGreen).not.toBe("#16A34A");
+  it("reduces Euclidean RGB distance between red and green under deuteranopia and protanopia", () => {
+    const baselineDistance = euclideanRgbDistance("#DC2626", "#16A34A");
+
+    const deutRed = simulateCvd("#DC2626", "deuteranopia");
+    const deutGreen = simulateCvd("#16A34A", "deuteranopia");
+    expect(deutRed).not.toBe("#DC2626");
+    expect(deutGreen).not.toBe("#16A34A");
+    expect(euclideanRgbDistance(deutRed, deutGreen)).toBeLessThan(baselineDistance);
+
+    const protanRed = simulateCvd("#DC2626", "protanopia");
+    const protanGreen = simulateCvd("#16A34A", "protanopia");
+    expect(euclideanRgbDistance(protanRed, protanGreen)).toBeLessThan(baselineDistance);
   });
 
-  it("simulates protanopia and tritanopia as valid #RRGGBB hex colors", () => {
-    const protanRed = simulateCvd("#DC2626", "protanopia");
-    const tritanBlue = simulateCvd("#2563EB", "tritanopia");
-    expect(protanRed).toMatch(/^#[0-9A-F]{6}$/);
-    expect(tritanBlue).toMatch(/^#[0-9A-F]{6}$/);
-    expect(protanRed).not.toBe("#DC2626");
-    expect(tritanBlue).not.toBe("#2563EB");
+  it("matches Machado, Oliveira & Fernandes (2009) severity 1.0 reference simulation outputs", () => {
+    expect(simulateCvd("#DC2626", "protanopia")).toBe("#635923");
+    expect(simulateCvd("#DC2626", "deuteranopia")).toBe("#8F801B");
+    expect(simulateCvd("#DC2626", "tritanopia")).toBe("#F3002A");
+
+    expect(simulateCvd("#1D4ED8", "protanopia")).toBe("#0065DC");
+    expect(simulateCvd("#1D4ED8", "deuteranopia")).toBe("#0053D5");
+    expect(simulateCvd("#1D4ED8", "tritanopia")).toBe("#00738C");
+
+    expect(simulateCvd("#16A34A", "protanopia")).toBe("#A49442");
+    expect(simulateCvd("#16A34A", "deuteranopia")).toBe("#958951");
+    expect(simulateCvd("#16A34A", "tritanopia")).toBe("#00A08F");
   });
 });

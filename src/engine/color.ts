@@ -51,11 +51,20 @@ export function srgbChannelToLinear(channel255: number): number {
   return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
 }
 
-function linearChannelToSrgb01(linear: number): number {
+/** Converts a linearized [0, 1] sRGB channel value to gamma-encoded [0, 1] sRGB. */
+export function linearChannelToSrgb01(linear: number): number {
   if (linear <= 0.0031308) {
     return 12.92 * linear;
   }
   return 1.055 * Math.pow(linear, 1 / 2.4) - 0.055;
+}
+
+/** Converts a linearized sRGB channel (clamped to [0, 1]) to an 8-bit [0, 255] channel. */
+export function linearToSrgb255(linear: number): number {
+  if (!Number.isFinite(linear)) {
+    throw new Error(`Invalid linear sRGB value: ${linear}. Expected a finite number.`);
+  }
+  return clampByte(linearChannelToSrgb01(Math.max(0, Math.min(1, linear))) * 255);
 }
 
 /** Formats an sRGB color as an uppercase `#RRGGBB` string. */
@@ -103,14 +112,13 @@ export function rgbToOklch(rgb: RgbColor): OklchColor {
   const okA = 1.9779984951 * l_ - 2.428592205 * m_ + 0.4505937099 * s_;
   const okB = 0.0259040371 * l_ + 0.7827717662 * m_ - 0.808675766 * s_;
 
-  const c = Math.hypot(okA, okB);
-  // Zero out hue on achromatic colors where atan2 noise is meaningless.
-  const h = c < 1e-6 ? 0 : normalizeHue((Math.atan2(okB, okA) * 180) / Math.PI);
-
+  const rawC = Math.hypot(okA, okB);
+  const isAchromatic = rawC < 1e-6;
+  // Zero out chroma and hue on achromatic colors so floating-point residuals do not tilt neutral grays.
   return {
     l: Math.max(0, Math.min(1, okL)),
-    c,
-    h,
+    c: isAchromatic ? 0 : rawC,
+    h: isAchromatic ? 0 : normalizeHue((Math.atan2(okB, okA) * 180) / Math.PI),
   };
 }
 
@@ -176,9 +184,9 @@ export function oklchToRgb(oklch: OklchColor): RgbColor {
   }
 
   return {
-    r: clampByte(linearChannelToSrgb01(Math.max(0, Math.min(1, candidate.r))) * 255),
-    g: clampByte(linearChannelToSrgb01(Math.max(0, Math.min(1, candidate.g))) * 255),
-    b: clampByte(linearChannelToSrgb01(Math.max(0, Math.min(1, candidate.b))) * 255),
+    r: linearToSrgb255(candidate.r),
+    g: linearToSrgb255(candidate.g),
+    b: linearToSrgb255(candidate.b),
   };
 }
 

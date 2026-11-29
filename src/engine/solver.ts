@@ -32,15 +32,18 @@ function searchDirection(
   side: AdjustableSide,
   targetRatio: number,
   darker: boolean,
+  extremeRatio: number,
 ): LightnessCandidate | null {
-  const extremeL = darker ? 0 : 1;
-  const extremeHex = oklchToHex({ l: extremeL, c: baseOklch.c, h: baseOklch.h });
-  const extremeRatio = measurePair(extremeHex, fixedHex, side);
   if (extremeRatio < targetRatio) {
     return null;
   }
 
-  let passing: LightnessCandidate = { hex: extremeHex, l: extremeL, ratio: extremeRatio };
+  const extremeL = darker ? 0 : 1;
+  let passing: LightnessCandidate = {
+    hex: darker ? "#000000" : "#FFFFFF",
+    l: extremeL,
+    ratio: extremeRatio,
+  };
   let failingL = baseOklch.l;
 
   for (let i = 0; i < SEARCH_ITERATIONS; i++) {
@@ -67,10 +70,8 @@ export function solveSmartFix(
   side: AdjustableSide,
   targetRatio: number,
 ): SmartFixResult {
-  if (!Number.isFinite(targetRatio) || targetRatio <= 0) {
-    throw new Error(
-      `Invalid target contrast ratio: ${targetRatio}. Expected a positive finite number.`,
-    );
+  if (!Number.isFinite(targetRatio) || targetRatio < 1 || targetRatio > 21) {
+    throw new Error("Target contrast ratio must be a finite number between 1 and 21");
   }
 
   const mutableHex = side === "foreground" ? fgHex : bgHex;
@@ -87,26 +88,34 @@ export function solveSmartFix(
     };
   }
 
-  const baseOklch = rgbToOklch(mutableRgb);
+  const rawOklch = rgbToOklch(mutableRgb);
+  const baseChroma = rawOklch.c < 1e-6 ? 0 : rawOklch.c;
+  const baseOklch: OklchColor = {
+    l: rawOklch.l,
+    c: baseChroma,
+    h: baseChroma === 0 ? 0 : rawOklch.h,
+  };
+
+  const blackRatio = measurePair("#000000", fixedHex, side);
+  const whiteRatio = measurePair("#FFFFFF", fixedHex, side);
+
   const candidates = [
-    searchDirection(baseOklch, fixedHex, side, targetRatio, true),
-    searchDirection(baseOklch, fixedHex, side, targetRatio, false),
+    searchDirection(baseOklch, fixedHex, side, targetRatio, true, blackRatio),
+    searchDirection(baseOklch, fixedHex, side, targetRatio, false, whiteRatio),
   ].filter((candidate): candidate is LightnessCandidate => candidate !== null);
 
   if (candidates.length > 0) {
-    const best = candidates.reduce((closest, current) =>
+    const chosen = candidates.reduce((closest, current) =>
       Math.abs(current.l - baseOklch.l) < Math.abs(closest.l - baseOklch.l) ? current : closest,
     );
     return {
-      hex: best.hex,
-      ratio: best.ratio,
+      hex: chosen.hex,
+      ratio: chosen.ratio,
       reachedTarget: true,
-      lightnessDelta: best.l - baseOklch.l,
+      lightnessDelta: Math.abs(chosen.l - baseOklch.l),
     };
   }
 
-  const whiteRatio = measurePair("#FFFFFF", fixedHex, side);
-  const blackRatio = measurePair("#000000", fixedHex, side);
   const useWhite = whiteRatio >= blackRatio;
   const fallbackHex = useWhite ? "#FFFFFF" : "#000000";
   const fallbackRatio = useWhite ? whiteRatio : blackRatio;
@@ -115,7 +124,8 @@ export function solveSmartFix(
   return {
     hex: fallbackHex,
     ratio: fallbackRatio,
-    reachedTarget: fallbackRatio >= targetRatio,
-    lightnessDelta: fallbackL - baseOklch.l,
+    // Both #000000 and #FFFFFF already failed targetRatio above.
+    reachedTarget: false,
+    lightnessDelta: Math.abs(fallbackL - baseOklch.l),
   };
 }
