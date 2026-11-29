@@ -35,7 +35,9 @@ export const DEFAULT_TYPOGRAPHY: TypographyConfig = {
 export interface TypeStep {
   name: "xs" | "sm" | "base" | "lg" | "xl" | "2xl" | "3xl";
   exponent: number;
+  /** Ordered `clamp()` lower pixel bound (`Math.min(rawMinPx, rawMaxPx)`), rounded to 2 decimal places. */
   minPx: number;
+  /** Ordered `clamp()` upper pixel bound (`Math.max(rawMinPx, rawMaxPx)`), rounded to 2 decimal places. */
   maxPx: number;
   clampCss: string;
 }
@@ -70,7 +72,11 @@ export function computeTypeScale(config: TypographyConfig): TypeStep[] {
   assertPositiveFinite(config.minViewportPx, "minViewportPx");
   assertPositiveFinite(config.maxViewportPx, "maxViewportPx");
 
-  const viewportSpan = Math.max(1, config.maxViewportPx - config.minViewportPx);
+  if (config.maxViewportPx <= config.minViewportPx) {
+    throw new Error("maxViewportPx must be greater than minViewportPx");
+  }
+
+  const viewportSpan = config.maxViewportPx - config.minViewportPx;
 
   return STEPS.map(({ name, exponent }) => {
     const rawMinPx = config.minBasePx * Math.pow(config.minRatio, exponent);
@@ -78,14 +84,14 @@ export function computeTypeScale(config: TypographyConfig): TypeStep[] {
     const minPx = Math.min(rawMinPx, rawMaxPx);
     const maxPx = Math.max(rawMinPx, rawMaxPx);
 
-    const slope = (maxPx - minPx) / viewportSpan;
-    const interceptRem = (minPx - slope * config.minViewportPx) / 16;
-    const slopeVw = slope * 100;
+    const slope = (rawMaxPx - rawMinPx) / viewportSpan;
+    const interceptRem = (rawMinPx - slope * config.minViewportPx) / 16;
+    const roundedSlopeVw = round4(slope * 100);
     const minRem = round4(minPx / 16);
     const maxRem = round4(maxPx / 16);
-    const sign = slopeVw >= 0 ? "+" : "-";
+    const sign = roundedSlopeVw >= 0 ? "+" : "-";
 
-    const clampCss = `clamp(${minRem}rem, ${round4(interceptRem)}rem ${sign} ${round4(Math.abs(slopeVw))}vw, ${maxRem}rem)`;
+    const clampCss = `clamp(${minRem}rem, ${round4(interceptRem)}rem ${sign} ${Math.abs(roundedSlopeVw)}vw, ${maxRem}rem)`;
 
     return {
       name,

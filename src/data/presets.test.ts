@@ -38,6 +38,10 @@ describe("Semantic presets and contrast pair schema", () => {
     }
 
     for (const pair of CONTRAST_PAIRS) {
+      expect(pair.id.trim().length).toBeGreaterThan(0);
+      expect(pair.id).toBe(pair.id.trim());
+      expect(pair.label.trim().length).toBeGreaterThan(0);
+      expect(pair.label).toBe(pair.label.trim());
       expect(keySet.has(pair.foreground)).toBe(true);
       expect(keySet.has(pair.background)).toBe(true);
       if (pair.category === "ui") {
@@ -51,8 +55,20 @@ describe("Semantic presets and contrast pair schema", () => {
 
     const sortedKeys = [...TOKEN_KEYS].sort();
     for (const preset of PRESETS) {
+      expect(preset.id.trim().length).toBeGreaterThan(0);
+      expect(preset.id).toBe(preset.id.trim());
+      expect(preset.name.trim().length).toBeGreaterThan(0);
+      expect(preset.name).toBe(preset.name.trim());
+      expect(preset.description.trim().length).toBeGreaterThan(0);
+      expect(preset.description).toBe(preset.description.trim());
       for (const theme of ["light", "dark"] as const) {
         expect(Object.keys(preset.tokens[theme]).sort()).toEqual(sortedKeys);
+        for (const key of TOKEN_KEYS) {
+          expect(
+            preset.tokens[theme][key],
+            `${preset.id} (${theme}).${key} must match canonical #RRGGBB`,
+          ).toMatch(/^#[0-9A-F]{6}$/);
+        }
       }
     }
   });
