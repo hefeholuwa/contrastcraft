@@ -1,4 +1,4 @@
-@import "tailwindcss";
+@import "tailwindcss" source("../src");
 
 @theme {
   --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
@@ -18,22 +18,20 @@
   --ui-focus: #1d4ed8;
 }
 
-body {
-  margin: 0;
-  font-family: var(--font-sans);
-  background-color: var(--ui-bg);
-  color: var(--ui-text);
-  line-height: 1.5;
-  -webkit-font-smoothing: antialiased;
-}
+@layer base {
+  body {
+    margin: 0;
+    font-family: var(--font-sans);
+    background-color: var(--ui-bg);
+    color: var(--ui-text);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
 
-.tabular-nums {
-  font-variant-numeric: tabular-nums;
-}
-
-*:focus-visible {
-  outline: 2px solid var(--ui-focus);
-  outline-offset: 2px;
+  *:focus-visible {
+    outline: 2px solid var(--ui-focus);
+    outline-offset: 2px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
