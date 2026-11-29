@@ -26,6 +26,7 @@ export type ColorParseResult =
 
 const ALPHA_HEX_RE = /^#(?:[0-9a-f]{4}|[0-9a-f]{8})$/i;
 const OPAQUE_HEX_RE = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
+const HEX_RGB_RE = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i;
 const RGB_CHANNELS_RE =
   /^(\d{1,3}(?:\.\d+)?)\s*(?:,|\s)\s*(\d{1,3}(?:\.\d+)?)\s*(?:,|\s)\s*(\d{1,3}(?:\.\d+)?)$/;
 const HSL_RE =
@@ -41,8 +42,12 @@ function normalizeHue(h: number): number {
   return ((h % 360) + 360) % 360;
 }
 
-function srgbChannelToLinear(channel255: number): number {
-  const c = channel255 / 255;
+/** Converts an 8-bit sRGB channel in [0, 255] to linearized [0, 1] sRGB. */
+export function srgbChannelToLinear(channel255: number): number {
+  if (!Number.isFinite(channel255)) {
+    throw new Error(`Invalid sRGB channel value: ${channel255}. Expected a finite number.`);
+  }
+  const c = Math.min(255, Math.max(0, channel255)) / 255;
   return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
 }
 
@@ -61,7 +66,11 @@ export function rgbToHex(rgb: RgbColor): string {
 
 /** Converts a 3-digit or 6-digit hex string (with or without `#`) to 8-bit sRGB. */
 export function hexToRgb(hex: string): RgbColor {
-  const clean = hex.trim().replace(/^#/, "");
+  const match = hex.trim().match(HEX_RGB_RE);
+  if (!match) {
+    throw new Error(`Invalid hex color: "${hex}". Expected #RGB or #RRGGBB.`);
+  }
+  const clean = match[1];
   if (clean.length === 3) {
     return {
       r: parseInt(clean[0] + clean[0], 16),

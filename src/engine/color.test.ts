@@ -8,6 +8,7 @@ import {
   parseColor,
   rgbToHex,
   rgbToOklch,
+  srgbChannelToLinear,
 } from "./color";
 
 describe("color parsing and conversion", () => {
@@ -125,5 +126,39 @@ describe("color parsing and conversion", () => {
     expect(formatRgb({ r: 29, g: 78, b: 216 })).toBe("rgb(29, 78, 216)");
     expect(formatOklch({ l: 0.51234, c: 0.19421, h: 263.72 })).toBe("oklch(0.512 0.194 263.7)");
     expect(rgbToHex({ r: 0, g: 15, b: 255 })).toBe("#000FFF");
+  });
+
+  it("parses valid 3/6-digit hex (with or without #) and throws on malformed hex in hexToRgb", () => {
+    expect(hexToRgb("#000")).toEqual({ r: 0, g: 0, b: 0 });
+    expect(hexToRgb("#fff")).toEqual({ r: 255, g: 255, b: 255 });
+    expect(hexToRgb("0af")).toEqual({ r: 0, g: 170, b: 255 });
+    expect(hexToRgb("  #aabbcc  ")).toEqual({ r: 170, g: 187, b: 204 });
+    expect(hexToRgb("1D4ED8")).toEqual({ r: 29, g: 78, b: 216 });
+
+    for (const invalid of [
+      "",
+      "   ",
+      "#",
+      "#12",
+      "#1234",
+      "#12345",
+      "#12345678",
+      "#123G56",
+      "#GGGGGG",
+      "##000",
+    ]) {
+      expect(() => hexToRgb(invalid)).toThrow(Error);
+    }
+  });
+
+  it("linearizes sRGB channels with [0, 255] clamping and finite validation", () => {
+    expect(srgbChannelToLinear(0)).toBe(0);
+    expect(srgbChannelToLinear(255)).toBe(1);
+    expect(srgbChannelToLinear(10)).toBeCloseTo(10 / 255 / 12.92, 6);
+    expect(srgbChannelToLinear(-20)).toBe(0);
+    expect(srgbChannelToLinear(300)).toBe(1);
+    expect(() => srgbChannelToLinear(Number.NaN)).toThrow(Error);
+    expect(() => srgbChannelToLinear(Number.POSITIVE_INFINITY)).toThrow(Error);
+    expect(() => srgbChannelToLinear(Number.NEGATIVE_INFINITY)).toThrow(Error);
   });
 });
